@@ -48,6 +48,21 @@ state = {
 }
 
 
+def _to_jsonable(value):
+    """Recursively convert NumPy scalars/arrays to native JSON-safe values."""
+    if isinstance(value, dict):
+        return {str(k): _to_jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_jsonable(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, (np.generic,)):
+        return value.item()
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
 def _load_model_from_path(model_path):
     """Load model, reading input_size from the checkpoint to avoid mismatches."""
     checkpoint = torch.load(model_path, map_location='cpu', weights_only=False)
@@ -100,13 +115,14 @@ def serve_image(filename):
 @app.route('/api/status', methods=['GET'])
 def get_status():
     """Get system status."""
-    return jsonify({
+    payload = {
         'model_loaded': state['model_loaded'],
         'model_info': state['model'].get_model_info() if state['model_loaded'] else None,
         'attack_count': len(list(AttackType)),
         'monitoring_points': len(state['monitoring_data']['timestamps']),
         'iterations_completed': len(state['iteration_history'])
-    })
+    }
+    return jsonify(_to_jsonable(payload))
 
 
 @app.route('/api/attack-vectors', methods=['GET'])
@@ -125,20 +141,10 @@ def get_attack_detail(attack_id):
         attack_type = AttackType(attack_id)
         config = library.get_attack_config(attack_type)
         params = library.generate_attack_parameters(attack_type)
-        
-        # Convert numpy types to native Python types
-        clean_params = {}
-        for k, v in params.items():
-            if isinstance(v, (np.integer,)):
-                clean_params[k] = int(v)
-            elif isinstance(v, (np.floating,)):
-                clean_params[k] = float(v)
-            elif isinstance(v, np.ndarray):
-                clean_params[k] = v.tolist()
-            else:
-                clean_params[k] = v
-        
-        return jsonify({
+
+        clean_params = _to_jsonable(params)
+
+        payload = {
             'id': attack_id,
             'name': config.name,
             'description': config.description,
@@ -149,7 +155,8 @@ def get_attack_detail(attack_id):
             'real_world_impact': config.real_world_impact,
             'mitre_mapping': config.mitre_mapping,
             'sample_parameters': clean_params
-        })
+        }
+        return jsonify(_to_jsonable(payload))
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 
@@ -259,13 +266,14 @@ def generate_transactions():
             'false_negatives': int(np.sum((anomalies == 0) & (true_labels_aligned == 1)))
         }
         
-        return jsonify({
+        payload = {
             'metrics': state['current_metrics'],
             'transactions': tx_list,
             'monitoring': state['monitoring_data'],
             'recon_errors': [round(float(e), 6) for e in recon_errors[:50].tolist()],
             'labels': true_labels_aligned[:50].tolist()
-        })
+        }
+        return jsonify(_to_jsonable(payload))
         
     except Exception as e:
         traceback.print_exc()
@@ -326,7 +334,7 @@ def run_iteration():
         
         state['iteration_history'].append(iteration_result)
         
-        return jsonify(iteration_result)
+        return jsonify(_to_jsonable(iteration_result))
         
     except Exception as e:
         traceback.print_exc()
@@ -336,22 +344,23 @@ def run_iteration():
 @app.route('/api/iterations', methods=['GET'])
 def get_iterations():
     """Get iteration history."""
-    return jsonify({
+    payload = {
         'iterations': state['iteration_history'],
         'total': len(state['iteration_history'])
-    })
+    }
+    return jsonify(_to_jsonable(payload))
 
 
 @app.route('/api/monitoring', methods=['GET'])
 def get_monitoring():
     """Get monitoring data."""
-    return jsonify(state['monitoring_data'])
+    return jsonify(_to_jsonable(state['monitoring_data']))
 
 
 @app.route('/api/metrics', methods=['GET'])
 def get_metrics():
     """Get current metrics."""
-    return jsonify(state['current_metrics'])
+    return jsonify(_to_jsonable(state['current_metrics']))
 
 
 @app.route('/api/load-model', methods=['POST'])
@@ -369,10 +378,11 @@ def load_model():
         state['model_loaded'] = True
         state['transaction_generator'] = TransactionGenerator(num_users=100, fraud_ratio=0.05)
         
-        return jsonify({
+        payload = {
             'success': True,
             'model_info': state['model'].get_model_info()
-        })
+        }
+        return jsonify(_to_jsonable(payload))
         
     except Exception as e:
         traceback.print_exc()
@@ -389,4 +399,4 @@ if __name__ == '__main__':
     print("="*60)
     print("Open http://localhost:5000 in your browser")
     print("="*60 + "\n")
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=False, use_reloader=False, host='0.0.0.0', port=5000)

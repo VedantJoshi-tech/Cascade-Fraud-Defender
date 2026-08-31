@@ -728,18 +728,18 @@ async function runIteration() {
     // Animate pipeline steps
     for (const stepId of steps) {
         const stepEl = document.getElementById(stepId);
-        stepEl.classList.remove('completed');
+        stepEl.classList.remove('step-completed');
     }
 
     // Animate first step
     let currentStep = 0;
     const stepInterval = setInterval(() => {
         if (currentStep > 0) {
-            document.getElementById(steps[currentStep - 1]).classList.remove('active');
-            document.getElementById(steps[currentStep - 1]).classList.add('completed');
+            document.getElementById(steps[currentStep - 1]).classList.remove('step-active');
+            document.getElementById(steps[currentStep - 1]).classList.add('step-completed');
         }
         if (currentStep < steps.length) {
-            document.getElementById(steps[currentStep]).classList.add('active');
+            document.getElementById(steps[currentStep]).classList.add('step-active');
             currentStep++;
         } else {
             clearInterval(stepInterval);
@@ -758,8 +758,8 @@ async function runIteration() {
         // Complete all steps
         clearInterval(stepInterval);
         steps.forEach(s => {
-            document.getElementById(s).classList.remove('active');
-            document.getElementById(s).classList.add('completed');
+            document.getElementById(s).classList.remove('step-active');
+            document.getElementById(s).classList.add('step-completed');
         });
 
         // Add iteration to log
@@ -838,266 +838,3 @@ async function loadModel() {
     }
 }
 
-// ─── Live Defense Dashboard (Ported from React) ───
-
-let streamInterval = null;
-let isStreaming = false;
-let adversarialInjection = false;
-let anomalyThreshold = 0.75;
-let liveTransactions = [];
-let selectedLiveTx = null;
-let telemetry = {
-    eventsPerSec: 284,
-    threatsNeutralized: 142,
-    latencyMs: 8.4,
-    defenseScore: 99.4
-};
-
-document.addEventListener('DOMContentLoaded', () => {
-    // Setup controls
-    const btnToggle = document.getElementById('btn-toggle-stream');
-    if (btnToggle) {
-        btnToggle.addEventListener('click', toggleStream);
-    }
-
-    const btnInject = document.getElementById('btn-inject-attack');
-    if (btnInject) {
-        btnInject.addEventListener('click', () => {
-            adversarialInjection = !adversarialInjection;
-            updateInjectBtn();
-        });
-    }
-
-    const slider = document.getElementById('threshold-slider');
-    if (slider) {
-        slider.addEventListener('input', (e) => {
-            anomalyThreshold = parseFloat(e.target.value);
-            document.getElementById('threshold-display').textContent = `Threshold: ${(anomalyThreshold * 100).toFixed(0)}%`;
-            updateAllBadges(); // Re-evaluate visible txs
-        });
-    }
-
-    document.querySelectorAll('.model-select-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            document.querySelectorAll('.model-select-btn').forEach(b => {
-                b.className = 'model-select-btn p-2.5 rounded-xl border text-left text-xs font-mono transition-all bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700';
-            });
-            const t = e.currentTarget;
-            t.className = 'model-select-btn p-2.5 rounded-xl border text-left text-xs font-mono transition-all bg-cyan-500/15 border-cyan-500 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.2)]';
-            document.getElementById('hud-topology').textContent = t.dataset.model;
-        });
-    });
-});
-
-function toggleStream() {
-    isStreaming = !isStreaming;
-    const btn = document.getElementById('btn-toggle-stream');
-    const icon = document.getElementById('stream-icon');
-    const text = document.getElementById('stream-text');
-    const spinner = document.getElementById('feed-spinner');
-
-    if (isStreaming) {
-        btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold border backdrop-blur-md transition-all bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20';
-        text.textContent = 'Halt Stream';
-        if (icon) icon.setAttribute('data-lucide', 'pause');
-        if (spinner) spinner.style.animationPlayState = 'running';
-
-        // Initial mock transactions if empty
-        if (liveTransactions.length === 0) {
-            document.getElementById('tx-feed-container').innerHTML = '';
-            for (let i = 0; i < 4; i++) processNewTransaction(generateLiveTransaction());
-        }
-
-        streamInterval = setInterval(() => {
-            processNewTransaction(generateLiveTransaction());
-        }, 2200);
-    } else {
-        btn.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold border backdrop-blur-md transition-all bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20';
-        text.textContent = 'Resume Stream';
-        if (icon) icon.setAttribute('data-lucide', 'play');
-        if (spinner) spinner.style.animationPlayState = 'paused';
-        clearInterval(streamInterval);
-    }
-    lucide.createIcons();
-}
-
-function updateInjectBtn() {
-    const btn = document.getElementById('btn-inject-attack');
-    const text = document.getElementById('inject-text');
-    if (adversarialInjection) {
-        btn.className = 'flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-semibold tracking-wide border transition-all bg-rose-600 text-white border-rose-400 shadow-[0_0_20px_rgba(225,29,72,0.6)] animate-pulse';
-        text.textContent = 'ADVERSARIAL LOAD INJECTED';
-    } else {
-        btn.className = 'flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-semibold tracking-wide border transition-all bg-slate-900/90 border-slate-800 text-slate-300 hover:border-rose-500/50 hover:text-rose-400';
-        text.textContent = 'Inject Adversarial Attack';
-    }
-}
-
-function generateLiveTransaction() {
-    const isAttack = adversarialInjection ? Math.random() > 0.35 : Math.random() > 0.72;
-    const anomalyScore = isAttack ? +(0.72 + Math.random() * 0.26).toFixed(2) : +(0.04 + Math.random() * 0.42).toFixed(2);
-    const now = new Date();
-    const timeStr = `${now.toTimeString().split(" ")[0]}.${Math.floor(Math.random() * 90 + 10)}`;
-    const newId = `TX-${Math.floor(1000 + Math.random() * 9000)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-
-    return {
-        id: newId,
-        timestamp: timeStr,
-        amount: isAttack ? +(Math.random() * 2400 + 400).toFixed(2) : +(Math.random() * 120 + 8).toFixed(2),
-        currency: "USD",
-        user: isAttack ? `usr_threat_${Math.floor(Math.random() * 899 + 100)}` : `usr_client_${Math.floor(Math.random() * 899 + 100)}`,
-        cardLast4: Math.floor(1000 + Math.random() * 9000).toString(),
-        cardBrand: Math.random() > 0.5 ? "VISA" : "MASTERCARD",
-        ipGeo: isAttack ? "Tor Exit / Residential Node" : "Austin, TX (US)",
-        anomalyScore: anomalyScore,
-        attackVector: isAttack ? (Math.random() > 0.5 ? "Adversarial Noise Perturbation" : "Sybil Mule Cluster Ring") : null,
-        features: isAttack
-            ? [
-                { name: "Latent Feature Distortion", impact: 0.48, description: "Perturbation delta in high-dimensional embedding" },
-                { name: "Graph Node Centrality", impact: 0.36, description: "Direct edge to known fraud syndicate wallet" },
-                { name: "Sub-millisecond Timing Jitter", impact: 0.16, description: "Automated API script signature" }
-            ]
-            : [
-                { name: "Biometric Hardware Token", impact: -0.42, description: "FIDO2 signature verified" },
-                { name: "Historical Spend Vector", impact: -0.29, description: "Conforms to user baseline behavior" },
-                { name: "Device Reputation Score", impact: -0.19, description: "Clean telemetry over 180 days" }
-            ]
-    };
-}
-
-function processNewTransaction(tx) {
-    liveTransactions.unshift(tx);
-    if (liveTransactions.length > 15) liveTransactions.pop();
-
-    // Update Telemetry
-    telemetry.eventsPerSec = Math.floor(270 + Math.random() * 30);
-    if (tx.anomalyScore >= anomalyThreshold) telemetry.threatsNeutralized++;
-    telemetry.latencyMs = +(7.5 + Math.random() * 2.2).toFixed(1);
-    telemetry.defenseScore = +(99.1 + Math.random() * 0.7).toFixed(2);
-
-    document.getElementById('hud-eps').textContent = telemetry.eventsPerSec;
-    document.getElementById('hud-threats').textContent = telemetry.threatsNeutralized;
-    document.getElementById('live-latency').textContent = `${telemetry.latencyMs}ms`;
-    document.getElementById('hud-score').textContent = telemetry.defenseScore;
-    document.getElementById('feed-count').textContent = `${liveTransactions.length} buffered`;
-
-    renderLiveFeed();
-    if (!selectedLiveTx) selectLiveTransaction(tx.id);
-}
-
-function getBadgeConfig(score) {
-    if (score >= anomalyThreshold) {
-        return { label: "BLOCKED / ISOLATED", bg: "bg-rose-500/10", border: "border-rose-500/40", text: "text-rose-400", glow: "shadow-[0_0_12px_rgba(244,63,94,0.3)]" };
-    }
-    if (score >= anomalyThreshold * 0.75) {
-        return { label: "3DS ADAPTIVE CHALLENGE", bg: "bg-amber-500/10", border: "border-amber-500/40", text: "text-amber-400", glow: "shadow-[0_0_12px_rgba(245,158,11,0.3)]" };
-    }
-    return { label: "SECURE & VERIFIED", bg: "bg-emerald-500/10", border: "border-emerald-500/40", text: "text-emerald-400", glow: "shadow-[0_0_12px_rgba(16,185,129,0.2)]" };
-}
-
-function renderLiveFeed() {
-    const container = document.getElementById('tx-feed-container');
-    container.innerHTML = liveTransactions.map(tx => {
-        const badge = getBadgeConfig(tx.anomalyScore);
-        const isSelected = selectedLiveTx && selectedLiveTx.id === tx.id;
-        const selClass = isSelected
-            ? "bg-slate-800/90 border-cyan-500/80 shadow-[0_0_20px_rgba(6,182,212,0.15)] ring-1 ring-cyan-500/40"
-            : "bg-slate-950/70 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60";
-        const scoreClass = tx.anomalyScore >= anomalyThreshold ? "text-rose-400" : "text-emerald-400";
-
-        return `
-            <div onclick="selectLiveTransaction('${tx.id}')" class="p-3.5 rounded-xl border transition-all cursor-pointer relative overflow-hidden group ${selClass}" id="feed-card-${tx.id}">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <i data-lucide="credit-card" class="w-4 h-4 ${isSelected ? "text-cyan-400" : "text-slate-500"}"></i>
-                        <span class="font-mono text-xs font-bold text-slate-200 tracking-tight">${tx.id}</span>
-                    </div>
-                    <span class="text-[11px] font-mono text-slate-500">${tx.timestamp}</span>
-                </div>
-                <div class="flex items-end justify-between mt-3">
-                    <div>
-                        <div class="text-lg font-black font-mono text-white">$${tx.amount.toFixed(2)} <span class="text-xs font-normal text-slate-400 uppercase">${tx.currency}</span></div>
-                        <div class="text-xs text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
-                            <span class="uppercase font-semibold text-slate-300">${tx.cardBrand}</span>
-                            <span>•••• ${tx.cardLast4}</span>
-                        </div>
-                    </div>
-                    <div class="text-right">
-                        <div class="text-[10px] font-mono uppercase text-slate-400">Risk Anomaly</div>
-                        <div class="text-base font-black font-mono ${scoreClass}">${(tx.anomalyScore * 100).toFixed(0)}%</div>
-                    </div>
-                </div>
-                <div class="mt-3 pt-2.5 border-t border-slate-800/60 flex items-center justify-between">
-                    <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${badge.bg} ${badge.border} ${badge.text}">${badge.label}</span>
-                    <span class="text-[10px] font-mono text-slate-500 truncate max-w-[140px]">${tx.ipGeo}</span>
-                </div>
-                ${tx.attackVector ? `
-                    <div class="mt-2 text-[11px] font-mono text-rose-400 bg-rose-950/40 border border-rose-800/40 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
-                        <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
-                        <span class="truncate">${tx.attackVector}</span>
-                    </div>
-                ` : ''}
-            </div>
-        `;
-    }).join('');
-    lucide.createIcons();
-}
-
-function selectLiveTransaction(id) {
-    selectedLiveTx = liveTransactions.find(t => t.id === id);
-    if (!selectedLiveTx) return;
-
-    // Update active class in feed
-    document.querySelectorAll('[id^="feed-card-"]').forEach(el => {
-        el.className = "p-3.5 rounded-xl border transition-all cursor-pointer relative overflow-hidden group bg-slate-950/70 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/60";
-        el.querySelector('[data-lucide="credit-card"]').classList.remove('text-cyan-400');
-        el.querySelector('[data-lucide="credit-card"]').classList.add('text-slate-500');
-    });
-    const activeCard = document.getElementById(`feed-card-${id}`);
-    if (activeCard) {
-        activeCard.className = "p-3.5 rounded-xl border transition-all cursor-pointer relative overflow-hidden group bg-slate-800/90 border-cyan-500/80 shadow-[0_0_20px_rgba(6,182,212,0.15)] ring-1 ring-cyan-500/40";
-        activeCard.querySelector('[data-lucide="credit-card"]').classList.remove('text-slate-500');
-        activeCard.querySelector('[data-lucide="credit-card"]').classList.add('text-cyan-400');
-    }
-
-    // Update Decoder
-    document.getElementById('xai-tx-id').textContent = `Analyzing Transaction ${id}`;
-    document.getElementById('xai-card-brand').textContent = `${selectedLiveTx.cardBrand} • TOKENIZED SECURE SHIELD`;
-    document.getElementById('xai-card-num').textContent = `•••• •••• •••• ${selectedLiveTx.cardLast4}`;
-    document.getElementById('xai-holder').textContent = `HOLDER: ${selectedLiveTx.user}`;
-    document.getElementById('xai-amount').textContent = `$${selectedLiveTx.amount.toFixed(2)}`;
-    document.getElementById('xai-confidence').textContent = `AI CONFIDENCE: ${(99 + Math.random()).toFixed(1)}%`;
-
-    const badge = getBadgeConfig(selectedLiveTx.anomalyScore);
-    const badgeEl = document.getElementById('xai-badge');
-    badgeEl.className = `px-3 py-1.5 rounded-xl border text-xs font-mono font-bold tracking-wider ${badge.bg} ${badge.border} ${badge.text} ${badge.glow}`;
-    badgeEl.textContent = badge.label;
-    badgeEl.classList.remove('hidden');
-
-    // Update SHAP Bars
-    const shapContainer = document.getElementById('shap-bars-container');
-    shapContainer.innerHTML = selectedLiveTx.features.map(feat => {
-        const isRisk = feat.impact > 0;
-        const percentage = Math.min(Math.abs(feat.impact) * 160, 100);
-        return `
-            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80">
-                <div class="flex items-center justify-between text-xs">
-                    <span class="font-semibold text-slate-200">${feat.name}</span>
-                    <span class="font-mono font-bold ${isRisk ? "text-rose-400" : "text-emerald-400"}">
-                        ${isRisk ? '+' : ''}${feat.impact.toFixed(2)}
-                    </span>
-                </div>
-                <p class="text-[11px] text-slate-400 mt-1">${feat.description}</p>
-                <div class="w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden mt-2 flex">
-                    ${!isRisk ? `<div class="bg-emerald-500 h-full rounded-full transition-all duration-700 shadow-[0_0_8px_rgba(16,185,129,0.5)]" style="width: ${percentage}%"></div>` : ''}
-                    ${isRisk ? `<div class="bg-rose-500 h-full rounded-full transition-all duration-700 ml-auto shadow-[0_0_8px_rgba(244,63,94,0.5)]" style="width: ${percentage}%"></div>` : ''}
-                </div>
-            </div>
-        `;
-    }).join('');
-}
-
-function updateAllBadges() {
-    renderLiveFeed();
-    if (selectedLiveTx) selectLiveTransaction(selectedLiveTx.id);
-}
