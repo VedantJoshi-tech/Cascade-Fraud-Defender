@@ -24,7 +24,7 @@ class LSTMAutoencoder(nn.Module):
     """
     
     def __init__(self, input_size: int, hidden_size_1: int = 64, 
-                 hidden_size_2: int = 32, dropout: float = 0.2):
+                 hidden_size_2: int = 32, dropout: float = 0.0):
         """
         Initialize the LSTM Autoencoder.
         
@@ -143,7 +143,7 @@ class FraudDetectionModel:
         self.batch_size = batch_size
         
         # Initialize model
-        self.model = LSTMAutoencoder(input_size, hidden_size_1, hidden_size_2)
+        self.model = LSTMAutoencoder(input_size, hidden_size_1, hidden_size_2, dropout=0.0)
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.model.to(self.device)
         
